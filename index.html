@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BookHub - Publicação de PDFs com Conta</title>
+<style>
+body { font-family: Arial; margin:0; padding:0; background:#f4f4f4; }
+header { background:#4CAF50; color:white; padding:15px; text-align:center; }
+nav { display:flex; justify-content:space-around; background:#333; }
+nav a { color:white; padding:14px 20px; text-decoration:none; display:block; }
+nav a:hover { background:#575757; }
+.container { padding:20px; }
+.book-card { background:white; padding:15px; margin:10px 0; border-radius:8px; box-shadow:0 2px 5px rgba(0,0,0,0.2); }
+.book-card h3 { margin:0; }
+.book-card p { margin:5px 0; }
+.btn { display:inline-block; padding:10px 15px; background:#4CAF50; color:white; border:none; border-radius:5px; cursor:pointer; text-decoration:none; }
+.btn:hover { background:#45a049; }
+form { max-width:400px; margin:auto; background:white; padding:20px; border-radius:8px; box-shadow:0 2px 5px rgba(0,0,0,0.2); }
+input, select, textarea { width:100%; padding:10px; margin:8px 0; box-sizing:border-box; }
+#searchInput { width:100%; padding:12px; margin-bottom:15px; border:none; border-radius:5px; background:#000; color:#fff; }
+#searchInput::placeholder { color:#ccc; }
+</style>
+</head>
+<body>
+
+<header>
+<h1>BookHub 📚</h1>
+<p>Publique, venda e baixe livros em PDF</p>
+</header>
+
+<nav>
+<a href="#" onclick="showSection('home')">Início</a>
+<a href="#" onclick="showSection('login')">Login</a>
+<a href="#" onclick="showSection('signup')">Criar Conta</a>
+<a href="#" onclick="showSection('publish')">Publicar Livro</a>
+<a href="#" onclick="showSection('mybooks')">Meus Livros</a>
+</nav>
+
+<div class="container">
+
+<!-- Barra de busca -->
+<input type="text" id="searchInput" placeholder="🔍 Buscar por título, autor, categoria ou descrição..." onkeyup="searchBooks()">
+
+<!-- Feed -->
+<div id="home" class="section">
+<h2>Livros Disponíveis</h2>
+<div id="booksList"></div>
+</div>
+
+<!-- Login -->
+<div id="login" class="section" style="display:none;">
+<h2>Login</h2>
+<form onsubmit="login(event)">
+<input type="email" id="loginEmail" placeholder="Email" required>
+<input type="password" id="loginPassword" placeholder="Senha" required>
+<button class="btn" type="submit">Entrar</button>
+</form>
+</div>
+
+<!-- Cadastro -->
+<div id="signup" class="section" style="display:none;">
+<h2>Criar Conta</h2>
+<form onsubmit="signup(event)">
+<input type="text" id="signupName" placeholder="Nome" required>
+<input type="email" id="signupEmail" placeholder="Email" required>
+<input type="password" id="signupPassword" placeholder="Senha" required>
+<button class="btn" type="submit">Cadastrar</button>
+</form>
+</div>
+
+<!-- Publicar livro -->
+<div id="publish" class="section" style="display:none;">
+<h2>Publicar Novo Livro</h2>
+<form id="publishForm">
+<input type="text" id="bookTitle" placeholder="Título do Livro" required>
+<input type="text" id="bookAuthor" placeholder="Autor" required>
+<input type="text" id="bookCategory" placeholder="Categoria" required>
+<textarea id="bookDesc" placeholder="Descrição" required></textarea>
+<input type="number" id="bookPrice" placeholder="Preço (0 para gratuito)" min="0" required>
+<input type="file" id="bookFile" accept=".pdf" required>
+<button class="btn" type="submit">Publicar Livro</button>
+</form>
+</div>
+
+<!-- Meus livros -->
+<div id="mybooks" class="section" style="display:none;">
+<h2>Meus Livros</h2>
+<div id="myBooksList"></div>
+</div>
+
+</div>
+
+<script>
+// ===== Contas e login =====
+let users = [];
+let currentUser = null;
+let purchasedBooks = JSON.parse(localStorage.getItem('purchasedBooks')) || [];
+
+// ===== Livros =====
+let books = [];
+
+// ===== Funções principais =====
+function showSection(section) {
+    document.querySelectorAll('.section').forEach(sec => sec.style.display = 'none');
+    document.getElementById(section).style.display = 'block';
+    if(section==='home') renderBooks();
+    if(section==='mybooks') renderMyBooks();
+}
+
+// Renderiza livros
+function renderBooks() {
+    const list = document.getElementById('booksList');
+    list.innerHTML = '';
+    books.forEach((book,index)=>{
+        const isPurchased = purchasedBooks.includes(index);
+        const card = document.createElement('div');
+        card.className='book-card';
+        card.innerHTML=`<h3>${book.title}</h3>
+                        <p>Autor: ${book.author}</p>
+                        <p>Categoria: ${book.category}</p>
+                        <p>Descrição: ${book.desc}</p>
+                        <p>Preço: ${book.price===0?'Gratuito':book.price+' MZN'}</p>
+                        <button class="btn" onclick="handleBook(${index})">${isPurchased?'📖 Ler':'⬇️ Baixar/Comprar'}</button>`;
+        list.appendChild(card);
+    });
+}
+
+// Renderiza livros do usuário
+function renderMyBooks() {
+    const list = document.getElementById('myBooksList');
+    list.innerHTML='';
+    if(!currentUser){ list.innerHTML='<p>Faça login para ver seus livros.</p>'; return; }
+    if(purchasedBooks.length===0){ list.innerHTML='<p>Você ainda não comprou nenhum livro.</p>'; return; }
+    purchasedBooks.forEach(i=>{
+        const book = books[i];
+        const card = document.createElement('div');
+        card.className='book-card';
+        card.innerHTML=`<h3>${book.title}</h3>
+                        <p>Autor: ${book.author}</p>
+                        <p>Categoria: ${book.category}</p>
+                        <p>Descrição: ${book.desc}</p>
+                        <button class="btn" onclick="downloadPDF(${i})">📖 Ler Agora</button>`;
+        list.appendChild(card);
+    });
+}
+
+// Função de login
+function login(event){
+    event.preventDefault();
+    const email=document.getElementById('loginEmail').value;
+    const pass=document.getElementById('loginPassword').value;
+    const user=users.find(u=>u.email===email && u.password===pass);
+    if(user){ currentUser=user; alert('Login realizado com sucesso!'); showSection('home'); }
+    else alert('Usuário ou senha incorretos!');
+}
+
+// Cadastro
+function signup(event){
+    event.preventDefault();
+    const name=document.getElementById('signupName').value;
+    const email=document.getElementById('signupEmail').value;
+    const pass=document.getElementById('signupPassword').value;
+    if(users.find(u=>u.email===email)){ alert('Email já cadastrado!'); return; }
+    users.push({name,email,password:pass});
+    alert('Conta criada com sucesso! Faça login.');
+    showSection('login');
+}
+
+// Publicar livro
+document.getElementById('publishForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    if(!currentUser){ alert('Faça login para publicar livros.'); return; }
+    const title=document.getElementById('bookTitle').value;
+    const author=document.getElementById('bookAuthor').value;
+    const category=document.getElementById('bookCategory').value;
+    const desc=document.getElementById('bookDesc').value;
+    const price=parseInt(document.getElementById('bookPrice').value);
+    const fileInput=document.getElementById('bookFile');
+    if(fileInput.files.length===0){ alert('Selecione um PDF'); return; }
+    const file = fileInput.files[0];
+    books.push({title,author,category,desc,price,fileData:file,fileName:file.name});
+    alert(`Livro "${title}" publicado com sucesso!`);
+    showSection('home');
+    this.reset();
+});
+
+// Ação ao clicar no livro
+function handleBook(index){
+    const book = books[index];
+    if(book.price===0){ downloadPDF(index); if(!purchasedBooks.includes(index)){ purchasedBooks.push(index); localStorage.setItem('purchasedBooks',JSON.stringify(purchasedBooks)); } }
+    else payBook(index);
+}
+
+// Pagamento M-Pesa
+function payBook(index){
+    const book=books[index];
+    const phone=prompt(`Pagamento via M-Pesa\nLivro: ${book.title}\nPreço: ${book.price} MZN\nDigite seu número M-Pesa (84xxxxxxx):`);
+    if(phone==='847268604'){
+        alert('Pagamento confirmado! Livro liberado.');
+        if(!purchasedBooks.includes(index)){ purchasedBooks.push(index); localStorage.setItem('purchasedBooks',JSON.stringify(purchasedBooks)); }
+        downloadPDF(index);
+    }else alert('Número inválido ou pagamento não confirmado!');
+}
+
+// Download PDF
+function downloadPDF(index){
+    const book=books[index];
+    const url=URL.createObjectURL(book.fileData);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=book.fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+// Busca
+function searchBooks(){
+    const term=document.getElementById('searchInput').value.toLowerCase();
+    const filtered=books.filter(book=>book.title.toLowerCase().includes(term) || book.author.toLowerCase().includes(term) || book.category.toLowerCase().includes(term) || book.desc.toLowerCase().includes(term));
+    const list=document.getElementById('booksList');
+    list.innerHTML='';
+    filtered.forEach((book,index)=>{
+        const card=document.createElement('div');
+        card.className='book-card';
+        const isPurchased = purchasedBooks.includes(index);
+        card.innerHTML=`<h3>${book.title}</h3>
+                        <p>Autor: ${book.author}</p>
+                        <p>Categoria: ${book.category}</p>
+                        <p>Descrição: ${book.desc}</p>
+                        <p>Preço: ${book.price===0?'Gratuito':book.price+' MZN'}</p>
+                        <button class="btn" onclick="handleBook(${index})">${isPurchased?'📖 Ler':'⬇️ Baixar/Comprar'}</button>`;
+        list.appendChild(card);
+    });
+}
+
+renderBooks();
+</script>
+
+</body>
+</html>
